@@ -1,6 +1,6 @@
 cask "alt-tab-full" do
-  version "11.10.2"
-  sha256 "ebb734ac05bb3628d6b09ced96c036aaade308961b0246f0f9cc9d42d21c284f"
+  version "11.11.0"
+  sha256 "f6f51df3a424945258a6ba0089de0a91f780e2828723c63cdf5429b94013cbdf"
 
   url "https://github.com/Korel/alt-tab-macos/releases/download/fork-v#{version}/AltTab-#{version}-unsigned.dmg"
   name "AltTab"
