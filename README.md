@@ -52,9 +52,25 @@ brew untap bashlin/tap
 <!-- BEGIN CASK TABLE -->
 | 名称 | 主页 | 对应脚本 | 版本号 | 更新日期 |
 | --- | --- | --- | --- | --- |
+| Antigravity Dashboard | [github.com/wycocoyu/agy-context-dashboard](https://github.com/wycocoyu/agy-context-dashboard) | [Casks/agy-context-dashboard.rb](Casks/agy-context-dashboard.rb) | 1.0.34 | 2026-12-17 |
 | AltTab | [github.com/Korel/alt-tab-macos](https://github.com/Korel/alt-tab-macos) | [Casks/alt-tab-full.rb](Casks/alt-tab-full.rb) | 11.11.0 | 2026-12-07 |
 | X1a0He WeChat Plugin | [github.com/X1a0He/X1a0HeWeChatPlugin](https://github.com/X1a0He/X1a0HeWeChatPlugin) | [Casks/x1a0he-wechat-plugin.rb](Casks/x1a0he-wechat-plugin.rb) | 2.16.0,4.2.1.3,270595 | 2026-11-21 |
 <!-- END CASK TABLE -->
+
+## Antigravity Dashboard 桌面插件
+
+请先将 Antigravity 桌面应用安装到 `/Applications` 或 `~/Applications`。Homebrew 会安装所需的 Python，并调用[上游管理脚本](https://github.com/wycocoyu/agy-context-dashboard)为当前用户部署并启用插件。此 Cask 不安装 CLI 状态栏或独立 IDE 扩展。
+
+| 操作 | 命令 |
+| --- | --- |
+| 安装 | `brew install --cask bashlin/tap/agy-context-dashboard` |
+| 升级 | `brew upgrade --cask bashlin/tap/agy-context-dashboard` |
+| 卸载 | `brew uninstall --cask bashlin/tap/agy-context-dashboard` |
+
+- 安装和升级会写入 `~/.gemini/config/plugins/antigravity-pulse`，并在 `~/.gemini/config/config.json` 中启用插件。已有的同名插件也会更新，升级和重装保留配置与历史统计。
+- 安装、升级或卸载后，请完全退出并重新打开 Antigravity。2.33 及以上版本的内嵌状态条需要本地调试端口。若状态条没有出现，可在插件侧栏选择以调试模式重开。此 Cask 不额外创建调试启动器。
+- 卸载会禁用插件并删除其运行目录，保留备份和诊断日志。Homebrew 7 可能提示 `uninstall_preflight` 已弃用。这里用它区分卸载和升级，避免升级时删除插件目录。
+- 仓库每日检查上游稳定版并更新 Cask 版本和 SHA256。本机通过上面的 `brew upgrade` 命令升级。
 
 ## 文档
 
