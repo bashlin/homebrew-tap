@@ -24,17 +24,38 @@ cask "agy-context-dashboard" do
     sudo:       false,
   }
 
-  # The upstream uninstaller deletes the entire runtime. Declarative uninstall
-  # steps also run during upgrades and reinstalls and cannot test this condition.
-  uninstall_preflight do
-    next if Homebrew.running_command != "uninstall"
-
-    system_command "#{HOMEBREW_PREFIX}/opt/python/bin/python3",
-                   args:         ["-I", "-B", staged_path/"antigrative-dashboard/manage.py", "uninstall"],
-                   print_stdout: true
+  # Only upgrades and reinstalls share a private temp directory across phases.
+  preflight_steps do
+    if_path_exists "antigravity-pulse", base: :temp do
+      move "antigravity-pulse", ".gemini/config/plugins/antigravity-pulse",
+           source_base: :temp, target_base: :home, overwrite: false
+    end
+    if_path_exists "debug-launcher", base: :temp do
+      unless_path_exists "Applications/Antigravity (Debug).app", base: :home do
+        move "debug-launcher", "Applications/Antigravity (Debug).app",
+             source_base: :temp, target_base: :home, overwrite: false
+      end
+    end
   end
 
-  uninstall rmdir: "~/Library/Application Support/AntigravityPulse"
+  # manage.py uninstall removes the runtime (including legacy history) and
+  # any optional debug launcher. Leave both in place for its ownership checks.
+  uninstall_preflight_steps do
+    if_path_exists ".gemini/config/plugins/antigravity-pulse/plugin.json", base: :home do
+      copy ".gemini/config/plugins/antigravity-pulse", "antigravity-pulse",
+           source_base: :home, target_base: :temp, recursive: true
+    end
+    if_path_exists "Applications/Antigravity (Debug).app/Contents/MacOS/launcher", base: :home do
+      copy "Applications/Antigravity (Debug).app", "debug-launcher",
+           source_base: :home, target_base: :temp, recursive: true
+    end
+  end
+
+  uninstall script: {
+    executable: "#{HOMEBREW_PREFIX}/opt/python/bin/python3",
+    args:       ["-I", "-B", "#{staged_path}/antigrative-dashboard/manage.py", "uninstall"],
+    sudo:       false,
+  }
 
   caveats <<~EOS
     Install Antigravity Desktop before installing this plugin.
