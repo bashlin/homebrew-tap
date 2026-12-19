@@ -1,3 +1,16 @@
+
+## Cask 列表
+
+> 以下表格由 [update_readme.rb](.github/scripts/update_readme.rb) 在每日巡检时自动生成,请勿手动编辑。
+
+<!-- BEGIN CASK TABLE -->
+| 名称 | 主页 | 对应脚本 | 版本号 | 更新日期 |
+| --- | --- | --- | --- | --- |
+| Agy Powertools | [github.com/WhiteBr1ck/agy-powertools](https://github.com/WhiteBr1ck/agy-powertools) | [Casks/agy-powertools.rb](Casks/agy-powertools.rb) | 2.20.10 | 2026-12-19 |
+| AltTab | [github.com/Korel/alt-tab-macos](https://github.com/Korel/alt-tab-macos) | [Casks/alt-tab-full.rb](Casks/alt-tab-full.rb) | 11.11.0 | 2026-12-07 |
+| Hatoba | [github.com/scarletkc/Hatoba](https://github.com/scarletkc/Hatoba) | [Casks/hatoba.rb](Casks/hatoba.rb) | 0.9.1 | 2026-12-20 |
+<!-- END CASK TABLE -->
+
 # Bashlin Tap
 
 个人 Homebrew Tap,用于分发一些 macOS cask 应用。**本仓库仅适配 Homebrew 7**,不再兼容旧版 Homebrew 的语法与行为。
@@ -45,31 +58,7 @@ cask "alt-tab-full"
 brew untap bashlin/tap
 ```
 
-## Cask 列表
 
-> 以下表格由 [update_readme.rb](.github/scripts/update_readme.rb) 在每日巡检时自动生成,请勿手动编辑。
-
-<!-- BEGIN CASK TABLE -->
-| 名称 | 主页 | 对应脚本 | 版本号 | 更新日期 |
-| --- | --- | --- | --- | --- |
-| Agy Powertools | [github.com/WhiteBr1ck/agy-powertools](https://github.com/WhiteBr1ck/agy-powertools) | [Casks/agy-powertools.rb](Casks/agy-powertools.rb) | 2.20.10 | 2026-12-19 |
-| AltTab | [github.com/Korel/alt-tab-macos](https://github.com/Korel/alt-tab-macos) | [Casks/alt-tab-full.rb](Casks/alt-tab-full.rb) | 11.11.0 | 2026-12-07 |
-| Hatoba | [github.com/scarletkc/Hatoba](https://github.com/scarletkc/Hatoba) | [Casks/hatoba.rb](Casks/hatoba.rb) | 0.9.1 | 2026-12-20 |
-<!-- END CASK TABLE -->
-
-## Agy Powertools 桌面插件
-
-[Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) 为 Antigravity 桌面版提供界面本地化、会话分支、上下文监控和用量统计。请先安装并启动一次 Antigravity 2.33 或更高版本。上游安装器优先使用 Node.js 22.13 或更高版本，也可以使用客户端自带的 `agy-node`，无需运行 `npm install`。
-
-| 操作 | 命令 |
-| --- | --- |
-| 安装 | `brew install --cask bashlin/tap/agy-powertools` |
-| 升级 | `brew upgrade --cask bashlin/tap/agy-powertools` |
-| 卸载 | `brew uninstall --cask bashlin/tap/agy-powertools` |
-
-- 安装器会将插件部署到 `~/.gemini/config/plugins/agy-powertools`，并在当前用户的 `~/.gemini/config/config.json` 中启用它。重新打开 Antigravity 后可在左侧栏找到 **Powertools**。若本地调试端口未启用，客户端默认会自动重启一次。
-- 本 tap 只跟踪上游稳定版。升级和重装时会保留个人设置、用量数据和已创建的 Powertools 调试启动器。
-- 卸载会调用上游的 `uninstall.sh --keep-settings`，移除插件及其启动器，保留设置和用量数据。若依赖内置的 `agy-node`，请先卸载插件，再移除 Antigravity。
 
 ## Homebrew 7 编写与维护规范
 
