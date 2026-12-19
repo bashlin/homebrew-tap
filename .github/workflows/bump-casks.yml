@@ -41,18 +41,22 @@ jobs:
         # brew 要求 tap 必须在 Library/Taps/<owner>/<repo> 下才被识别。
         # 用自动变量替代硬编码 owner/repo,fork 或改名后无需改此处。
         run: |
-          mkdir -p "$(brew --repository)/Library/Taps/${{ github.repository_owner }}"
-          ln -s "$GITHUB_WORKSPACE" "$(brew --repository)/Library/Taps/${{ github.repository_owner }}/${{ github.event.repository.name }}"
+          TAP_OWNER="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          TAP_REPO="$(printf '%s' "${{ github.event.repository.name }}" | tr '[:upper:]' '[:lower:]')"
+          mkdir -p "$(brew --repository)/Library/Taps/${TAP_OWNER}"
+          ln -sfn "$GITHUB_WORKSPACE" "$(brew --repository)/Library/Taps/${TAP_OWNER}/${TAP_REPO}"
 
       - name: Trust tap
-        # Homebrew 6 默认要求非官方 tap 须显式信任,否则 livecheck 等命令拒绝
+        # Homebrew 7 默认要求非官方 tap 须显式信任,否则 livecheck 等命令拒绝
         # 加载 cask (UntrustedTapError: "Refusing to load cask ... from untrusted
         # tap")。CI 的 symlink tap 不在 runner 的 ~/.homebrew/trust.json 中,
         # 必须先信任 livecheck/bump 才能正常工作。
         run: |
-          TAP_REPO="${{ github.event.repository.name }}"
-          TAP_NAME="${{ github.repository_owner }}/${TAP_REPO#homebrew-}"
+          TAP_OWNER="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          TAP_REPO="$(printf '%s' "${{ github.event.repository.name }}" | tr '[:upper:]' '[:lower:]')"
+          TAP_NAME="${TAP_OWNER}/${TAP_REPO#homebrew-}"
           brew trust --tap "$TAP_NAME"
+          echo "TAP_NAME=$TAP_NAME" >> "$GITHUB_ENV"
 
       - name: Detect & bump outdated casks
         env:

@@ -12,7 +12,7 @@
 #   1 = 至少一个 cask 探测到新版本但升级失败(下载/改写/校验),需人工介入
 #
 # 为什么探测失败不算失败:
-#   Homebrew 6 的 livecheck 一旦探测出错(网络抖动、上游 release 说明格式变化、
+#   Homebrew 7 的 livecheck 一旦探测出错(网络抖动、上游 release 说明格式变化、
 #   GitHub API 限流等)就会以非 0 退出,而这只说明"这次判断不出有没有新版本",
 #   并不代表 tap 本身有问题。让每日巡检因此整体变红会淹没真正需要处理的失败,
 #   故这类情况改为 ::warning:: 注解,在 run 摘要里可见但不影响退出码。
@@ -23,6 +23,21 @@ set -euo pipefail
 TAP_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 CASKS_DIR="$TAP_DIR/Casks"
 cd "$TAP_DIR"
+
+if [[ -z "${TAP_NAME:-}" ]]; then
+  if [[ -n "${GITHUB_REPOSITORY:-}" ]]; then
+    tap_owner="$(printf '%s' "${GITHUB_REPOSITORY%%/*}" | tr '[:upper:]' '[:lower:]')"
+    tap_repo="$(printf '%s' "${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]')"
+    TAP_NAME="${tap_owner}/${tap_repo#homebrew-}"
+  else
+    origin_url="$(git remote get-url origin 2>/dev/null || true)"
+    if [[ "$origin_url" =~ github\.com[:/]([^/]+)/([^/.]+)(\.git)?$ ]]; then
+      tap_owner="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')"
+      tap_repo="$(printf '%s' "${BASH_REMATCH[2]}" | tr '[:upper:]' '[:lower:]')"
+      TAP_NAME="${tap_owner}/${tap_repo#homebrew-}"
+    fi
+  fi
+fi
 
 command -v jq >/dev/null 2>&1 || brew install jq
 
@@ -44,22 +59,21 @@ warn_check() {
 shopt -s nullglob
 for cask_file in "$CASKS_DIR"/*.rb; do
   cask="$(basename "$cask_file" .rb)"
+  cask_ref="${TAP_NAME:+$TAP_NAME/}$cask"
   echo "::group::cask: $cask"
 
   # livecheck 探测出错时会以非 0 退出,但 --json 仍会给出 status=error 的记录。
   # 因此这里无条件收下 stdout/stderr,再按内容判断,便于把上游错误原因打进日志。
   lc_err_file="$(mktemp)"
-  json="$(brew livecheck --cask "$cask" --json 2>"$lc_err_file" || true)"
+  json="$(brew livecheck --cask --quiet --json "$cask_ref" 2>"$lc_err_file" || true)"
   # stderr 里常混有 brew 自身的 bundle/update 噪音,只留末尾几行当诊断线索
   lc_err="$(tail -n 3 "$lc_err_file" | tr '\n' ' ' | sed 's/  */ /g;s/^ *//;s/ *$//')"
   rm -f "$lc_err_file"
 
-  # Homebrew 6 返回数组且版本字段位于 `.version`;同时兼容旧版对象格式。
-  record="$(printf '%s' "$json" | jq -c --arg c "$cask" '
+  # Homebrew 7 返回数组,版本字段位于 `.version`,错误说明位于 `.messages`。
+  record="$(printf '%s' "$json" | jq -c --arg c "$cask" --arg full "$cask_ref" '
     if type == "array" then
-      (first(.[] | select(.cask == $c)) // {})
-    elif type == "object" then
-      (.[$c] // {})
+      (first(.[] | select(.cask == $c or .cask == $full)) // {})
     else
       {}
     end
@@ -69,17 +83,9 @@ for cask_file in "$CASKS_DIR"/*.rb; do
   # livecheck 在 JSON 里自带的错误说明(status=error 时的 messages)
   lc_messages="$(printf '%s' "$record" | jq -r '(.messages // []) | join("; ")' 2>/dev/null || true)"
 
-  current="$(printf '%s' "$record" | jq -r '.version.current // .current // empty' 2>/dev/null || true)"
-  latest="$(printf '%s' "$record" | jq -r '.version.latest // .latest // empty' 2>/dev/null || true)"
-  outdated="$(printf '%s' "$record" | jq -r '
-    if .version.outdated != null then
-      .version.outdated
-    elif .status != null then
-      .status == "outdated"
-    else
-      false
-    end
-  ' 2>/dev/null || true)"
+  current="$(printf '%s' "$record" | jq -r '.version.current // empty' 2>/dev/null || true)"
+  latest="$(printf '%s' "$record" | jq -r '.version.latest // empty' 2>/dev/null || true)"
+  outdated="$(printf '%s' "$record" | jq -r '.version.outdated // false' 2>/dev/null || true)"
 
   # 没拿到版本号 = 这次判断不出有没有新版本,警告后跳过,不让 workflow 失败
   if [[ -z "$current" || -z "$latest" ]]; then
@@ -119,7 +125,7 @@ for cask_file in "$CASKS_DIR"/*.rb; do
   rm -f "$err_log"
 
   # brew fetch 按新 version+sha256 重新下载并校验哈希,失败则回滚
-  if brew fetch --cask "$cask" >/dev/null 2>&1; then
+  if brew fetch --cask --retry "$cask_ref" >/dev/null 2>&1; then
     git add "$cask_file"
     git commit -m "bump: $cask $current -> $latest" >/dev/null
     bumped=$((bumped + 1))
