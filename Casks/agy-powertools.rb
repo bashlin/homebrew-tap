@@ -1,6 +1,6 @@
 cask "agy-powertools" do
-  version "2.20.10"
-  sha256 "735931aa6375303416aa439bda8de0cf1ef319145e9a23590db5fd5ec539ee2e"
+  version "2.20.11"
+  sha256 "0bb65da6767dd2c0cacbb32abc92ed6f02408a53fdeef91c2c086d84fe1639b6"
 
   url "https://github.com/WhiteBr1ck/agy-powertools/releases/download/v#{version}/agy-powertools-v#{version}.zip"
   name "Agy Powertools"
