@@ -1,6 +1,6 @@
 cask "hatoba" do
-  version "0.9.1"
-  sha256 "65beb2a402bac3401392a2da106512819518925c4bee2b9bdb47ee8fa0876f2e"
+  version "0.9.2"
+  sha256 "6e419f3bbe88ed08205e3b9175e4593e557ac63468d2914542b95db678ce09c1"
 
   url "https://github.com/scarletkc/Hatoba/releases/download/v#{version}/Hatoba_#{version}_macos-apple-silicon.dmg"
   name "Hatoba"
