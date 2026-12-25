@@ -79,8 +79,8 @@ brew untap bashlin/tap
 ### 编写约定
 
 - **Stanza 顺序与数组排序**:遵循 `Cask/StanzaOrder`、`Cask/StanzaGrouping` 与 `Cask/ArrayAlphabetization`,`uninstall` / `zap` 中的多元素数组每项独占一行并按字母序排列。
-- **`livecheck` 与自动巡检脚本**:`livecheck` 块显式写明 `url :url` 或 `url :homepage`,`regex(...)` 使用括号、尽量锚定起止并加 `/i`;同时保持单行 `version` / `sha256` / `url` 声明,便于 [cask_bump.rb](.github/scripts/cask_bump.rb) 与 [update_readme.rb](.github/scripts/update_readme.rb) 解析。
-- **自动化命令使用全限定名**:巡检与 CI 脚本统一使用 `bashlin/tap/<token>`,调用 `brew livecheck --cask --quiet --json` 与 `brew fetch --cask --retry`,避免与官方 `homebrew/cask` 重名冲突或污染 stderr 日志。
+- **自动巡检**：Ubuntu 上的 [更新脚本](.github/scripts/cask_bump.rb) 通过 GitHub Releases API 检查正式版，无需安装 Homebrew。保留 Cask 的 `livecheck` 块供 Homebrew 用户使用。脚本直接读取其中的 `url :url`、`strategy :github_latest` 或 `strategy :github_releases` 和单行 `regex(/.../i)`，第一个捕获组须为点分数字版本。
+- **下载校验**：保持单行双引号 `version`、`sha256` 和 GitHub Release `url`，使用 `#{version}` 插值。脚本核对发布附件地址、大小及可用的 SHA256 摘要，检查 Ruby 语法后写入。探测失败只告警，发现新版后更新失败会使任务失败。
 
 ### 新增/修改 Cask 校验清单
 

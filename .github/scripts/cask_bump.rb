@@ -1,58 +1,120 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# cask_bump.rb <cask_file> <new_version>
-#
-# 作用:从 cask 脚本中提取 url 模板,用新版本插值得到真实下载地址,
-# 下载该包并计算 sha256,随后改写 cask 文件里的 version 与 sha256 行。
-# 成功时将新 sha256 打印到 stdout(供 bash 侧记录);失败时非 0 退出。
-#
-# 注意:下载在临时目录完成、写回文件在下载成功之后,故下载失败不会破坏原文件。
-require "open-uri"
-require "tmpdir"
 require "digest"
+require "json"
+require "net/http"
+require "open-uri"
+require "rubygems/version"
+require "tempfile"
 
-file, new_ver = ARGV
-abort "用法: cask_bump.rb <cask_file> <new_version>" if !file || !new_ver
+class CaskBump
+  attr_reader :current
 
-content = File.read(file)
+  def initialize(source)
+    @source = source
+    @current = source[/^  version "([\d.]+)"$/, 1]
+    @url = source[/^  url "([^"]+)"/, 1]
+    @repo = @url.to_s[%r{\Ahttps://github\.com/([\w.-]+/[\w.-]+)/releases/download/}, 1]
+    block = source[/^  livecheck do\n(.*?)^  end$/m, 1].to_s
+    @strategy = block[/^    strategy :(github_latest|github_releases)$/, 1]
+    pattern = block.match(%r{^    regex\(/(.+)/(i?)\)$})
+    unless @current && @repo && @strategy && pattern && block.match?(/^    url :url$/)
+      raise "不支持的版本、下载地址或 livecheck 配置"
+    end
 
-# 提取 url "..." 模板(行首缩进 + url 关键字 + 双引号字符串,支持转义)
-tmpl = content[/^\s*url\s+"((?:[^"\\]|\\.)*)"/m, 1] ||
-       abort("无法从 #{file} 解析 url 模板")
-
-# 兼容 CSV version 及常见的 version 派生方法。
-csv_parts = new_ver.split(",", -1)
-primary_version = csv_parts.first
-major, minor, patch = primary_version.split(".")
-url = tmpl.dup
-%w[first second third fourth fifth].each_with_index do |name, index|
-  url.gsub!("\#{version.csv.#{name}}", csv_parts[index].to_s)
-end
-url = url.gsub("\#{version.major}", major.to_s)
-         .gsub("\#{version.minor}", minor.to_s)
-         .gsub("\#{version.patch}", patch.to_s)
-         .gsub("\#{version.major_minor}", "#{major}.#{minor}")
-         .gsub("\#{version}", new_ver)
-
-uri = URI.parse(url)
-abort "不支持的下载地址: #{url}" unless uri.is_a?(URI::HTTP)
-
-warn "下载: #{url}"
-Dir.mktmpdir do |dir|
-  tmp = File.join(dir, "pkg")
-  # User-Agent 部分服务器要求;此处统一带上
-  uri.open("r", "User-Agent" => "brew-bump/1.0") do |io|
-    IO.copy_stream(io, tmp)
+    @regex = Regexp.new(pattern[1], pattern[2] == "i" ? Regexp::IGNORECASE : 0)
   end
 
-  sha = Digest::SHA256.file(tmp).hexdigest
-  warn "sha256: #{sha}"
+  def request(suffix)
+    uri = URI("https://api.github.com/repos/#{@repo}/releases#{suffix}")
+    req = Net::HTTP::Get.new(uri)
+    req["Accept"] = "application/vnd.github+json"
+    req["User-Agent"] = "tap-cask-bump"
+    token = ENV["GITHUB_TOKEN"]
+    req["Authorization"] = "Bearer #{token}" unless token.to_s.empty?
+    response = Net::HTTP.start(uri.host, 443, use_ssl: true, open_timeout: 15, read_timeout: 45) do |http|
+      http.request(req)
+    end
+    response.value
+    JSON.parse(response.body)
+  end
 
-  # 改写 version 与 sha256 两行;保留原有缩进
-  abort "未匹配到 version 行" unless content.sub!(/^(\s*version\s+)"[^"]*"/, "\\1\"#{new_ver}\"")
-  abort "未匹配到 sha256 行" unless content.sub!(/^(\s*sha256\s+)"[^"]*"/, "\\1\"#{sha}\"")
+  def releases
+    return yield request("/latest") if @strategy == "github_latest"
 
-  File.write(file, content)
-  puts sha # 供 bash 侧捕获
+    page = 1
+    loop do
+      items = request("?per_page=100&page=#{page}")
+      items.each { |item| yield item }
+      break if items.length < 100
+
+      page += 1
+    end
+  end
+
+  def latest
+    best = nil
+    releases do |release|
+      next if release["draft"] || release["prerelease"]
+
+      version = release.fetch("tag_name")[@regex, 1]
+      next unless version && version.match?(/\A\d+(?:\.\d+)+\z/)
+
+      best = [version, release] if !best || Gem::Version.new(version) > Gem::Version.new(best.first)
+    end
+    best || raise("未找到匹配的正式版")
+  end
+
+  def download(url)
+    # 下载公开附件时不携带 API token。
+    URI.open(url, "User-Agent" => "tap-cask-bump", open_timeout: 15, read_timeout: 90) do |io|
+      yield io
+    end
+  end
+
+  def update(file, version, release)
+    url = @url.gsub('#{version}', version)
+    asset = release.fetch("assets").find { |item| item["browser_download_url"] == url }
+    raise "未找到发布附件 #{url}" unless asset
+
+    digest = Digest::SHA256.new
+    size = 0
+    download(url) do |io|
+      while (chunk = io.read(65536))
+        digest.update(chunk)
+        size += chunk.bytesize
+      end
+    end
+    raise "附件大小异常" unless size.positive? && size == asset.fetch("size")
+
+    sha = digest.hexdigest
+    raise "附件摘要不匹配" if asset["digest"] && asset["digest"] != "sha256:#{sha}"
+
+    content = @source.sub(/^  version "[\d.]+"$/, %(  version "#{version}"))
+    raise "未匹配到 sha256 行" unless content.sub!(/^  sha256 "[a-f0-9]{64}"$/, %(  sha256 "#{sha}"))
+
+    RubyVM::InstructionSequence.compile(content, file)
+    Tempfile.create([".bump-", ".rb"], File.dirname(file)) do |tmp|
+      tmp.write(content)
+      tmp.chmod(File.stat(file).mode & 0o777)
+      tmp.close
+      File.rename(tmp.path, file)
+    end
+    sha
+  end
+end
+
+# 输出 current latest [sha256]，仅实际更新时返回摘要。
+if $PROGRAM_NAME == __FILE__
+  file = ARGV.fetch(0)
+  cask = CaskBump.new(File.read(file))
+  begin
+    version, release = cask.latest
+  rescue StandardError => e
+    warn "#{file}: #{e.message}"
+    exit 2
+  end
+  sha = cask.update(file, version, release) if Gem::Version.new(version) > Gem::Version.new(cask.current)
+  puts [cask.current, version, sha].compact.join(" ")
 end
